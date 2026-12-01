@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2022 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -65,7 +65,16 @@ int main(int argc, char *argv[])
         XWindowAttributes attr;
         XGetWindowAttributes(display, windowXID, &attr);
 
-        screensaver.setGeometry(QRect(0, 0, attr.width, attr.height));
+        // XGetWindowAttributes 返回的是物理像素，而 Qt 的 setGeometry()/resize()
+        // 接受逻辑坐标，因此在缩放（DPR != 1）时必须换算，否则窗口会比父窗口大
+        // DPR 倍；随后的 ConfigureNotify 又会用 mapFromHandle() 缩回去，造成首帧
+        // 尺寸错误和一次多余的重绘。
+        const qreal dpr = screensaver.devicePixelRatioF();
+        const QSize logicalSize = (dpr > 0 && dpr != 1.0)
+                ? QSize(qRound(attr.width / dpr), qRound(attr.height / dpr))
+                : QSize(attr.width, attr.height);
+
+        screensaver.setGeometry(QRect(QPoint(0, 0), logicalSize));
         screensaver.init();
         screensaver.show();
 

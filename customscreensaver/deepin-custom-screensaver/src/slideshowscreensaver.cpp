@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2022 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -116,7 +116,9 @@ void SlideshowScreenSaver::paintEvent(QPaintEvent *event)
 {
     if (m_pixmap && !m_pixmap->isNull()) {
         QPainter pa(this);
-        pa.drawPixmap(event->rect().topLeft(), *m_pixmap.data(), QRectF(QPointF(event->rect().topLeft()), QSizeF(event->rect().size())));
+        // 把整张图片缩放到窗口的逻辑矩形；m_pixmap 已按物理像素尺寸生成并设置了
+        // devicePixelRatio，Qt 会正确处理，无需手工换算坐标。
+        pa.drawPixmap(rect(), *m_pixmap.data());
 
     } else {
         showDefaultBlack(event);
@@ -146,21 +148,16 @@ QSize SlideshowScreenSaver::mapFromHandle(const QSize &handleSize)
 
 void SlideshowScreenSaver::showDefaultBlack(QPaintEvent *event)
 {
-    qreal scale = devicePixelRatioF();
+    Q_UNUSED(event)
     QPainter p(this);
-    p.fillRect(this->rect(), Qt::black);
+    p.fillRect(rect(), Qt::black);
 
-    QRect logicalRect = this->rect();
-    QRect physicalRect(logicalRect.x() / scale,
-                       logicalRect.y() / scale,
-                       logicalRect.width() / scale,
-                       logicalRect.height() / scale);
-
-    QFont font = p.font();
-    font.setPointSizeF(font.pointSizeF() * scale); 
-    p.setFont(font);
+    // QPainter 绘制在 widget 上时坐标已经是逻辑坐标，Qt 会按 devicePixelRatioF()
+    // 自动栅格化到物理像素。这里不能再手动乘以缩放系数，否则字体会被放大两次，
+    // 得到非整数的物理像素尺寸，hinting/subpixel 失效，文字变得模糊。
+    p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setPen(Qt::white);
-    p.drawText(physicalRect, Qt::AlignCenter,
+    p.drawText(rect(), Qt::AlignCenter,
                 tr("Please select a valid image path in the Custom Screensaver \"Screensaver Setting\".") + m_invaildPath);
 }
 
@@ -265,7 +262,19 @@ void SlideshowScreenSaver::filterInvalidFile(const QString &path)
 void SlideshowScreenSaver::scaledPixmap()
 {
     if (m_pixmap && !m_pixmap->isNull()) {
-        auto pix = m_pixmap->scaled(mapFromHandle(this->geometry().size()), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        // size()/geometry().size() 已经是逻辑尺寸，不能再经过 mapFromHandle() 除一次
+        // devicePixelRatioF()，否则图片会被缩到逻辑尺寸 / DPR，绘制时再拉伸回去，
+        // 在缩放屏幕上明显模糊。
+        // 正确做法：把图片缩放到与屏幕物理像素一致的尺寸，并标记 devicePixelRatio，
+        // 绘制时仍然使用逻辑坐标（见 paintEvent()）。
+        const qreal dpr = devicePixelRatioF();
+        const QSize targetSize = (dpr > 0 && dpr != 1.0)
+                ? (size() * dpr)
+                : size();
+
+        QPixmap pix = m_pixmap->scaled(targetSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        if (dpr > 0 && dpr != 1.0)
+            pix.setDevicePixelRatio(dpr);
         m_pixmap->swap(pix);
     } else if (m_pixmap && !m_pixmap->isNull()) {
         loadSlideshowImages();
