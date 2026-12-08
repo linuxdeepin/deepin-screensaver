@@ -1,3 +1,9 @@
+deepin-screensaver (6.5.14) unstable; urgency=medium
+
+  * fix: keep internal screensaver configuration private
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Tue, 08 Dec 2026 20:13:24 +0800
+
 deepin-screensaver (6.5.13) unstable; urgency=medium
 
   * fix: explicitly find Qt6 GuiPrivate on Qt >= 6.10
