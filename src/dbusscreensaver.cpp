@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2017 ~ 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2017-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -17,6 +17,7 @@
 #include <QResource>
 #include <QStandardPaths>
 #include <QDirIterator>
+#include <QFileInfo>
 #include <QTimer>
 #include <QX11Info>
 #include <QAbstractEventDispatcher>
@@ -50,6 +51,9 @@ DCORE_USE_NAMESPACE
 static constexpr char dCfgAppId[] { "org.deepin.screensaver" };
 static constexpr char dCfgName[] { "org.deepin.screensaver" };
 static constexpr char dCurrentScreenSaver[] { "currentScreenSaver" };
+static constexpr char dCustomCfgName[] { "org.deepin.customscreensaver" };
+static constexpr char dSlideshowPath[] { "slideshowPath" };
+static constexpr char dCustomScreenSaver[] { "deepin-custom-screensaver" };
 
 struct xcb_screensaver_notify_event
 {
@@ -125,6 +129,7 @@ DBusScreenSaver::DBusScreenSaver(QObject *parent)
 
     //add dconfig
     m_dcfg = DConfig::create(dCfgAppId, dCfgName, "", this);
+    m_customDcfg = DConfig::create(dCfgAppId, dCustomCfgName, "", this);
     m_currentScreenSaver = m_dcfg->value(dCurrentScreenSaver).toString();
 
     if (m_currentScreenSaver.isEmpty()) {
@@ -246,10 +251,63 @@ static QString getAppRuntimePath() {
     return dir.absoluteFilePath(qApp->applicationName());
 }
 
+// 自定义屏保的缩略图取所配置图片目录中的第一张图片，
+// 目录不存在或没有可用图片时返回空串，由调用方回退到静态封面。
+static QString getCustomScreenSaverImage(DConfig *customCfg)
+{
+    QString path;
+
+    if (customCfg)
+        path = customCfg->value(dSlideshowPath).toString();
+
+    // 组策略值为空时与自定义屏保配置界面保持一致，回退到配置文件读取
+    if (path.isEmpty()) {
+        const QString confPath = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+                + QStringLiteral("/%1/deepin-screensaver/%2/%2.conf")
+                  .arg(qApp->organizationName(), qApp->applicationName());
+        if (QFileInfo::exists(confPath)) {
+            QSettings settings(confPath, QSettings::IniFormat);
+            settings.beginGroup(QStringLiteral("custom_screensaver.path.select_path"));
+            path = settings.value(QStringLiteral("value")).toString();
+            settings.endGroup();
+        }
+    }
+
+    if (path.isEmpty())
+        path = QStringLiteral("~/Pictures/Wallpapers");
+
+    if (path.startsWith(QLatin1Char('~')))
+        path.replace(0, 1, QDir::homePath());
+
+    QFileInfo dirInfo(path);
+    if (!dirInfo.exists() || !dirInfo.isDir())
+        return QString();
+
+    // 过滤规则与 deepin-custom-screensaver 轮播时保持一致
+    static const QStringList validSuffix { QStringLiteral("jpg"), QStringLiteral("jpeg"),
+                                           QStringLiteral("bmp"), QStringLiteral("png") };
+    static const qint64 maxImageSize = 30 * 1024 * 1024;
+    const QFileInfoList images = QDir(path).entryInfoList(QDir::Files | QDir::NoDotAndDotDot | QDir::Readable,
+                                                          QDir::Name);
+    for (const QFileInfo &image : images) {
+        if (image.size() < maxImageSize && validSuffix.contains(image.suffix(), Qt::CaseInsensitive))
+            return image.absoluteFilePath();
+    }
+
+    return QString();
+}
+
 QString DBusScreenSaver::GetScreenSaverCover(const QString &name) const
 {
     if (name.isEmpty())
         return QString();
+
+    if (name == dCustomScreenSaver) {
+        const QString image = getCustomScreenSaverImage(m_customDcfg);
+        if (!image.isEmpty())
+            return image;
+        // 没有可用图片时继续走默认封面
+    }
 
     QDir moduleDir = m_screenSaverNameToDir.value(name);
 
