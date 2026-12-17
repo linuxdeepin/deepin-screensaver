@@ -103,6 +103,7 @@ private:
     QAtomicInteger<bool> m_grabKeyboard = false;
 
     DConfig *m_dcfg;
+    DConfig *m_customDcfg = nullptr;
 };
 
 #endif // DBUSSCREENSAVER_H
