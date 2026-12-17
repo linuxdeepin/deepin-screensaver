@@ -27,6 +27,7 @@ endif()
 # 更早版本该目标由 Qt6GuiTargets.cmake 自动创建，无需额外处理
 if (QT_DESIRED_VERSION MATCHES 6 AND Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+    find_package(Qt6 REQUIRED COMPONENTS WaylandClientPrivate)
 endif()
 find_package(Dtk${DTK_VERSION_MAJOR} REQUIRED COMPONENTS Widget Gui Core)
 
