@@ -16,6 +16,14 @@
 #include <QtWaylandClient/private/qwaylandshmbackingstore_p.h>
 #include <QtWaylandClient/private/qwaylandsurface_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+// Qt 6.9 起 QWaylandWindow 私有 expose 接口不可用，改走 QtGui 平台接口投递 expose 事件
+#if __has_include(<QtGui/qpa/qwindowsysteminterface.h>)
+#include <QtGui/qpa/qwindowsysteminterface.h>
+#else
+#include <QtGui/private/qwindowsysteminterface_p.h>
+#endif
+#endif
 #include "qwayland-ext-session-lock-v1.h"
 #include <algorithm>
 #include <cmath>
@@ -91,8 +99,12 @@ protected:
         else platform->commit();
 #if QT_VERSION < QT_VERSION_CHECK(6, 7, 0)
         platform->handleExpose(QRect(QPoint(), size));
-#else
+#elif QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
         platform->sendRecursiveExposeEvent();
+#else
+        // Qt 6.9 起公开的 sendRecursiveExposeEvent() 被移除，sendExposeEvent() 变为 protected；
+        // 本窗口无 shell surface（addWindow 已保证）也无 subsurface，等价于全尺寸矩形 expose 事件
+        QWindowSystemInterface::handleExposeEvent(window.data(), QRect(QPoint(), size));
 #endif
         window->requestUpdate();
     }
