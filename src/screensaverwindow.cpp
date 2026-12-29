@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2017 ~ 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2017 ~ 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QX11Info>
 #include <QProcess>
+
+#include <algorithm>
 
 #include <xcb/xcb.h>
 #include <X11/Xproto.h>
@@ -27,11 +29,21 @@ ScreenSaverWindow::ScreenSaverWindow(QObject *parent)
     m_view->setFlags(Qt::BypassWindowManagerHint);
 
     connect(m_view, &ScreenSaverView::inputEvent, this, &ScreenSaverWindow::inputEvent);
+
+    m_checkVisibilityTimer = new QTimer(this);
+    m_checkVisibilityTimer->setSingleShot(true);
+    m_checkVisibilityTimer->setInterval(500);
+    connect(m_checkVisibilityTimer, &QTimer::timeout, this, &ScreenSaverWindow::checkVisibility);
 }
 
 ScreenSaverWindow::~ScreenSaverWindow()
 {
-    m_view->deleteLater();
+    if (m_checkVisibilityTimer) {
+        m_checkVisibilityTimer->stop();
+    }
+    if (m_view) {
+        m_view->deleteLater();
+    }
 }
 
 bool ScreenSaverWindow::start(const QString &filePath)
@@ -41,6 +53,9 @@ bool ScreenSaverWindow::start(const QString &filePath)
 
 void ScreenSaverWindow::stop()
 {
+    if (m_checkVisibilityTimer) {
+        m_checkVisibilityTimer->stop();
+    }
     m_view->stop();
 }
 
@@ -112,53 +127,76 @@ void ScreenSaverWindow::setScreen(QScreen *screen)
 
 void ScreenSaverWindow::show()
 {
-    m_view->setGeometry(screen()->geometry());
+    if (QScreen *s = screen()) {
+        m_view->setGeometry(s->geometry());
+    }
     m_view->showFullScreen();
 
-    QTimer::singleShot(500, m_view, [this] {
-        // 在kwin中，窗口类型为Qt::Drawer时会导致多屏情况下只会有一个窗口被显示，另一个被最小化
-        // 这里判断最小化的窗口后更改其窗口类型再次显示。
+    if (m_checkVisibilityTimer) {
+        m_checkVisibilityTimer->start();
+    }
+}
 
-        bool is_hidden = m_view->visibility() == QWindow::Minimized;
+void ScreenSaverWindow::checkVisibility()
+{
+    if (!m_view) {
+        return;
+    }
 
-        if (!is_hidden) {
-            // KWin 上开启 HiddenPreviews=6 配置后，无法直接判断出窗口的状态，因此fallback到读取窗口属性判断其是否被隐藏
-            Atom atom;
-            int format;
-            ulong nitems;
-            ulong bytes_after_return;
-            uchar *prop_datas;
-            XGetWindowProperty(QX11Info::display(),
-                               m_view->winId(),
-                               XInternAtom(QX11Info::display(), "_NET_WM_STATE", true),
-                               0, 1024, false,
-                               XA_ATOM, &atom,
-                               &format, &nitems,
-                               &bytes_after_return, &prop_datas);
+    // 在kwin中，窗口类型为Qt::Drawer时会导致多屏情况下只会有一个窗口被显示，另一个被最小化
+    // 这里判断最小化的窗口后更改其窗口类型再次显示。
+    bool is_hidden = m_view->visibility() == QWindow::Minimized;
 
-            if (prop_datas && format == 32 && atom == XA_ATOM) {
-                const Atom *states = reinterpret_cast<const Atom *>(prop_datas);
-                const Atom *statesEnd = states + nitems;
-                if (statesEnd != std::find(states, statesEnd, XInternAtom(QX11Info::display(), "_NET_WM_STATE_HIDDEN", true)))
-                    is_hidden = true;
-                XFree(prop_datas);
+    if (!is_hidden) {
+        // KWin 上开启 HiddenPreviews=6 配置后，无法直接判断出窗口的状态，因此fallback到读取窗口属性判断其是否被隐藏
+        auto display = QX11Info::display();
+        if (display && m_view->handle()) {
+            Atom netWmState = XInternAtom(display, "_NET_WM_STATE", true);
+            Atom netWmStateHidden = XInternAtom(display, "_NET_WM_STATE_HIDDEN", true);
+            if (netWmState != None && netWmStateHidden != None) {
+                Atom atom = None;
+                int format = 0;
+                ulong nitems = 0;
+                ulong bytes_after_return = 0;
+                uchar *prop_datas = nullptr;
+                if (XGetWindowProperty(display,
+                                       m_view->winId(),
+                                       netWmState,
+                                       0, 1024, false,
+                                       XA_ATOM, &atom,
+                                       &format, &nitems,
+                                       &bytes_after_return, &prop_datas) == Success && prop_datas) {
+                    if (format == 32 && atom == XA_ATOM) {
+                        const Atom *states = reinterpret_cast<const Atom *>(prop_datas);
+                        const Atom *statesEnd = states + nitems;
+                        if (statesEnd != std::find(states, statesEnd, netWmStateHidden))
+                            is_hidden = true;
+                    }
+                    XFree(prop_datas);
+                }
             }
         }
+    }
 
-        if (is_hidden) {
-            m_view->setFlags((m_view->flags() & ~Qt::Dialog) | Qt::Window);
-            m_view->close();
-            m_view->show();
-        }
-    });
+    if (is_hidden) {
+        m_view->setFlags((m_view->flags() & ~Qt::Dialog) | Qt::Window);
+        m_view->close();
+        m_view->show();
+    }
 }
 
 void ScreenSaverWindow::hide()
 {
+    if (m_checkVisibilityTimer) {
+        m_checkVisibilityTimer->stop();
+    }
     m_view->hide();
 }
 
 void ScreenSaverWindow::close()
 {
+    if (m_checkVisibilityTimer) {
+        m_checkVisibilityTimer->stop();
+    }
     m_view->close();
 }

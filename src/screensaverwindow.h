@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2017 ~ 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2017 ~ 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,9 +7,11 @@
 
 #include <QWindow>
 #include <QEvent>
+#include <QPointer>
 
 QT_BEGIN_NAMESPACE
 class QScreen;
+class QTimer;
 QT_END_NAMESPACE
 
 class ScreenSaverView;
@@ -41,8 +43,12 @@ public slots:
 signals:
     void inputEvent(QEvent::Type type);
 
+private slots:
+    void checkVisibility();
+
 private:
-    ScreenSaverView *m_view;
+    QPointer<ScreenSaverView> m_view;
+    QTimer *m_checkVisibilityTimer = nullptr;
 };
 
 #endif // SCREENSAVERWINDOW_H
