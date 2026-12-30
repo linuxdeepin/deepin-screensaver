@@ -18,7 +18,7 @@
     <message>
         <location filename="../src/config/selectpathwidget.cpp" line="45"/>
         <source>Picture path</source>
-        <translation>Ścieżka zdjęcia</translation>
+        <translation>Ścieżka zdjęć</translation>
     </message>
     <message>
         <location filename="../src/config/selectpathwidget.cpp" line="52"/>
@@ -46,7 +46,7 @@
     <message>
         <location filename="../src/slideshowconfigdialog.cpp" line="134"/>
         <source>Shuffle</source>
-        <translation>Wymieszaj</translation>
+        <translation>Pomieszaj</translation>
     </message>
     <message>
         <location filename="../src/slideshowconfigdialog.cpp" line="135"/>
@@ -56,7 +56,7 @@
     <message>
         <location filename="../src/slideshowconfigdialog.cpp" line="228"/>
         <source>Picture path</source>
-        <translation>Ścieżka zdjęcia</translation>
+        <translation>Ścieżka zdjęć</translation>
     </message>
 </context>
 <context>
