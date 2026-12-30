@@ -28,7 +28,7 @@
     <message>
         <location filename="../src/config/selectpathwidget.cpp" line="83"/>
         <source>Select a valid image path</source>
-        <translation>Wybierz prawidłową ścieżkę obrazu</translation>
+        <translation>Wybierz prawidłową ścieżkę ze zdjęciami</translation>
     </message>
 </context>
 <context>
