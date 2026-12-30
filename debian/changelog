@@ -1,3 +1,10 @@
+deepin-screensaver (6.6.1) unstable; urgency=medium
+
+  * fix: support the Qt 6.12 build (private target, removed private API,
+    packaging test skip)
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Wed, 30 Dec 2026 14:28:13 +0800
+
 deepin-screensaver (6.6.0) unstable; urgency=medium
 
   * fix: explicitly find Qt6 GuiPrivate on Qt >= 6.10
